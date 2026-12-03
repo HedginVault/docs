@@ -1,6 +1,6 @@
 ---
 title: "Examples"
-description: "Recipes for common manager tasks: read a vault, swap with Jupiter, run Meteora DLMM positions and limit orders, trade Phoenix perpetuals, and administer a vault."
+description: "Recipes for common manager tasks: read a vault, swap with Jupiter, run Meteora DLMM and DLMM Pro positions and limit orders, trade Phoenix perpetuals, and administer a vault."
 ---
 
 Each recipe below is one task, written as a short async snippet. They focus on the order of calls and the fields that matter. For every parameter and return type, see the [Reference](/sdk/reference).
@@ -232,6 +232,184 @@ if (order?.type === "dlmm_limit_order") {
   await hedge.execute({ action: "dlmm/limit-order/cancel", vault, limitOrder: order.limitOrder }, signer);
 }
 ```
+
+## Open a DLMM Pro position with a preset shape
+
+DLMM Pro uses ticks instead of bins. Pick a pool from `listProPools`, turn a price range into ticks with `proRangeForPrices`, and send a `shape`. The server spreads the shape over the range exactly as the app's form does. It clips the range to the side your amounts fund: token X alone sits above the price, token Y alone below it, and both straddle it.
+
+```ts
+import { parseUnits, proPrice, proRangeForPrices } from "@hedginxyz/sdk";
+
+const pools = await hedge.listProPools(vault);
+const pool = pools.find((p) => p.tokenX.symbol === "SOL" && p.tokenY.symbol === "USDC" && !p.depositsDisabled);
+if (!pool) throw new Error("No open SOL-USDC Pro pool");
+
+const price = proPrice(pool); // token Y per token X
+const { lower, upper } = proRangeForPrices(pool, price * 0.9, price * 1.1);
+
+const outcome = await hedge.execute(
+  {
+    action: "dlmm-pro/open",
+    vault,
+    pool: pool.address,
+    shape: "curve", // "spot", "curve", "bidask" or "wave"
+    lower,
+    upper,
+    amountX: parseUnits("0.5", pool.tokenX.decimals),
+    amountY: parseUnits("75", pool.tokenY.decimals),
+    slippageBps: 100,
+  },
+  signer,
+);
+const position = outcome.kind === "confirmed" ? outcome.created?.position : undefined;
+```
+
+The open may take several transactions: it first creates any missing pair-token strategy, then the position, then the deposit. `execute` follows them in order.
+
+## Open a DLMM Pro position with your own ranges
+
+For full control, send up to 45 `ranges` instead of a shape. Each range covers ticks `[lower, upper)` with a weight from 1 to 255, and the deposit splits across ranges by weight.
+
+```ts
+const price = proPrice(pool);
+
+await hedge.execute(
+  {
+    action: "dlmm-pro/open",
+    vault,
+    pool: pool.address,
+    ranges: [
+      proRangeForPrices(pool, price * 0.9, price * 0.97, 255), // most liquidity just below the price
+      proRangeForPrices(pool, price * 1.03, price * 1.1, 64),
+    ],
+    amountX: parseUnits("0.5", pool.tokenX.decimals),
+    amountY: parseUnits("75", pool.tokenY.decimals),
+    slippageBps: 100,
+  },
+  signer,
+);
+```
+
+## Use a shape from the strategy library
+
+Managers draw shapes in the app's strategy editor and publish them to a shared library. Read the library with `listProStrategies`, and send the shape's `levels` as the `shape`.
+
+```ts
+const library = await hedge.listProStrategies(vault);
+const ladder = library.find((s) => s.mine && s.name === "Ladder");
+if (!ladder) throw new Error("Publish a shape named Ladder in the app first");
+
+const price = proPrice(pool);
+const { lower, upper } = proRangeForPrices(pool, price * 0.85, price * 1.15);
+
+await hedge.execute(
+  {
+    action: "dlmm-pro/open",
+    vault,
+    pool: pool.address,
+    shape: ladder.levels, // 32 levels from 0 to 8: 16 below the price, then 16 above
+    lower,
+    upper,
+    amountX: parseUnits("0.5", pool.tokenX.decimals),
+    amountY: parseUnits("75", pool.tokenY.decimals),
+    slippageBps: 100,
+  },
+  signer,
+);
+```
+
+<Tip>
+  Send the levels, not the shape's `id`. A manager can republish a shape under the same name, which keeps its id and replaces its levels. Keep the levels your bot uses in its own config if you need them to stay fixed.
+</Tip>
+
+## Manage a DLMM Pro position
+
+`getDlmmPro` lists the vault's Pro positions and limit orders, valued from chain. Add liquidity in the shape the position already holds, remove a share of it in basis points, claim fees and rewards, or close it.
+
+```ts
+const pro = await hedge.getDlmmPro(vault);
+const held = pro.positions.find((p) => p.pool.address === pool.address);
+if (held) {
+  const position = held.address;
+
+  await hedge.execute(
+    { action: "dlmm-pro/add", vault, position, amountX: "0", amountY: parseUnits("25", pool.tokenY.decimals), slippageBps: 100 },
+    signer,
+  );
+
+  await hedge.execute({ action: "dlmm-pro/remove", vault, position, bps: 2500 }, signer); // 25% of each unlocked range
+
+  if (held.feeX !== "0" || held.feeY !== "0") await hedge.execute({ action: "dlmm-pro/claim-fee", vault, position }, signer);
+  if (held.pool.rewards.length > 0) await hedge.execute({ action: "dlmm-pro/claim-reward", vault, position }, signer);
+
+  // Withdraws everything, claims fees and rewards, and closes the position and its strategy.
+  if (!held.locked) await hedge.execute({ action: "dlmm-pro/close", vault, position }, signer);
+}
+```
+
+`dlmm-pro/close` is refused while any range holds locked liquidity, so check `locked` first.
+
+## Place a DLMM Pro limit order
+
+An ask sells token X on ticks above the pool's current tick. A bid sells token Y on ticks at or below it. Send a `shape` over a tick range with a total `amount`, and the server places up to 25 ticks and splits the amount by level.
+
+```ts
+const price = proPrice(pool);
+const { lower, upper } = proRangeForPrices(pool, price * 0.9, price);
+
+const placed = await hedge.execute(
+  {
+    action: "dlmm-pro/limit-order/open",
+    vault,
+    pool: pool.address,
+    side: "bid",
+    shape: "bidask", // more size further from the price
+    lower,
+    upper,
+    amount: parseUnits("100", pool.tokenY.decimals),
+  },
+  signer,
+);
+const limitOrder = placed.kind === "confirmed" ? placed.created?.limitOrder : undefined;
+```
+
+To choose each tick yourself, send `ticks` instead. Ticks must be strictly increasing multiples of the pool's `tickSpacing`, and amounts are in the token being sold. `proTickForPrice` puts a price on the grid.
+
+```ts
+import { proTickForPrice } from "@hedginxyz/sdk";
+
+const tick = proTickForPrice(pool, proPrice(pool) * 1.05, "ceil");
+await hedge.execute(
+  {
+    action: "dlmm-pro/limit-order/open",
+    vault,
+    pool: pool.address,
+    side: "ask",
+    ticks: [
+      { tick, amount: parseUnits("0.2", pool.tokenX.decimals) },
+      { tick: tick + pool.tickSpacing, amount: parseUnits("0.3", pool.tokenX.decimals) },
+    ],
+  },
+  signer,
+);
+```
+
+Cancel some ticks or all of them. Unfilled amounts, proceeds and fees go back to the vault. Once no tick is open, the order and its strategy close in the same transaction.
+
+```ts
+const order = (await hedge.getDlmmPro(vault)).limitOrders.find((o) => o.pool.address === pool.address);
+if (order) {
+  const filled = order.ticks.filter((t) => t.status === "filled").map((t) => t.tickId);
+  if (filled.length > 0) await hedge.execute({ action: "dlmm-pro/limit-order/cancel", vault, limitOrder: order.address, ticks: filled }, signer);
+
+  // Without `ticks`, cancels every open tick.
+  await hedge.execute({ action: "dlmm-pro/limit-order/cancel", vault, limitOrder: order.address }, signer);
+}
+```
+
+<Note>
+  DLMM Pro's own delegate is not available through the API. A `delegate` field on any `dlmm-pro/*` action is refused with 400.
+</Note>
 
 ## Trade Phoenix perpetuals
 

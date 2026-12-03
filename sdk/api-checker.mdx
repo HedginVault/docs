@@ -85,7 +85,8 @@ flowchart TD
     - A forged status receipt returns 400 or 403.
   </Tab>
   <Tab title="For each vault">
-    - Holdings, strategies, vault detail, NAV history, request queue, strategy history, and the Phoenix view match their schemas.
+    - Holdings, strategies, vault detail, NAV history, request queue, strategy history, the Phoenix view, and the DLMM Pro view match their schemas.
+    - The DLMM Pro pool list and the DLMM Pro shape library match their schemas.
     - A NAV history request with `limit=0` returns 400.
     - A one-token Jupiter quote and the deposit token's detail match their schemas, and an unknown mint returns 404.
     - Bad quote requests return 400: zero slippage, a decimal amount, the same mint on both sides, and a quote that does not involve the deposit mint.
