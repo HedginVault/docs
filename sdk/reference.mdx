@@ -265,6 +265,14 @@ listProPools(vault: string): Promise<ProPool[]>
 
 Every DLMM Pro pool, from `GET /dlmm-pro/pools`: `tokenX`, `tokenY`, `tickSpacing`, `tickCurrentId`, `sqrtPrice`, reserves, display-only `tvlUsd`, `baseFeePct` and `currentFeePct`, and the `swapsDisabled`, `depositsDisabled`, `gated` and `liquidityMining` flags. Use it with the DLMM Pro helpers to choose ticks.
 
+### `listProStrategies`
+
+```ts
+listProStrategies(vault: string): Promise<ProStrategy[]>
+```
+
+The shared DLMM Pro shape library, from `GET /dlmm-pro/strategies`, newest first. Managers publish shapes from the app's strategy editor. Each entry has `id`, `name`, `levels`, `mine` (the key's wallet published it), and `createdAt`. `levels` is 32 numbers from 0 to 8: 16 columns below the price, then 16 above, 0 a gap. Pass `levels` as the `shape` of `dlmm-pro/open` or `dlmm-pro/limit-order/open`. Send the levels, not the `id`: republishing a shape keeps its id and replaces its levels.
+
 ## Execution
 
 ### `execute`
@@ -335,13 +343,13 @@ The low-level calls `execute` is made of. `build` does not inspect or sign. Pref
 
 | Action | Fields | Notes |
 | --- | --- | --- |
-| `dlmm-pro/open` | `vault, pool, ranges, amountX, amountY, slippageBps` | `ranges` is 1 to 45 `ProRange` (`{ lower, upper, weight }`): ticks `[lower, upper)` on the pool's `tickSpacing`, weight 1 to 255. The deposit splits across ranges by weight, from up to `amountX` and `amountY`. `slippageBps` is 0 to 5000. Opens missing pair-token Jupiter strategies first, so the build may hold several transactions. Returns `created.position`. |
+| `dlmm-pro/open` | `vault, pool, ranges` or `shape, lower, upper`, then `amountX, amountY, slippageBps` | `ranges` is 1 to 45 `ProRange` (`{ lower, upper, weight }`): ticks `[lower, upper)` on the pool's `tickSpacing`, weight 1 to 255. Or send a `ProShape` (`"spot"`, `"curve"`, `"bidask"`, `"wave"`, or 32 levels) over ticks `lower` to `upper`. The server then builds the ranges as the app does: clipped to the side the amounts fund, at most 45, equal neighbours merged. The deposit splits across ranges by weight, from up to `amountX` and `amountY`. `slippageBps` is 0 to 5000. Opens missing pair-token Jupiter strategies first, so the build may hold several transactions. Returns `created.position`. |
 | `dlmm-pro/add` | `vault, position, amountX, amountY, slippageBps` | Adds to every slot in the shape the position already holds. |
 | `dlmm-pro/remove` | `vault, position, bps` | Withdraws `bps` (1 to 10000) of each slot's unlocked liquidity. The position stays open. |
 | `dlmm-pro/claim-fee` | `vault, position` | Claims the position's fees. |
 | `dlmm-pro/claim-reward` | `vault, position` | Claims liquidity-mining rewards. HTTP 400 on a pool without rewards. |
 | `dlmm-pro/close` | `vault, position` | Withdraws everything, claims, and closes the position and its strategy. Fails while liquidity is locked. |
-| `dlmm-pro/limit-order/open` | `vault, pool, side, ticks` | `side` is `"ask"` (sells X above `tickCurrentId`) or `"bid"` (sells Y at or below it). `ticks` is 1 to 25 `{ tick, amount }` in strictly increasing order, on the pool's `tickSpacing`, each amount above zero in the sold token. Returns `created.limitOrder`. |
+| `dlmm-pro/limit-order/open` | `vault, pool, side, ticks` or `shape, lower, upper, amount` | `side` is `"ask"` (sells X above `tickCurrentId`) or `"bid"` (sells Y at or below it). `ticks` is 1 to 25 `{ tick, amount }` in strictly increasing order, on the pool's `tickSpacing`, each amount above zero in the sold token. Or send a `ProShape` over ticks `lower` to `upper` with a total `amount`. The server places one tick per column on the order's side, at most 25, and splits `amount` by level. Returns `created.limitOrder`. |
 | `dlmm-pro/limit-order/cancel` | `vault, limitOrder`, optional `ticks` | Cancels the listed ticks, or every open tick. Pays unfilled amounts, proceeds, and fees back to the vault. Closes the order and its strategy once no tick is open. |
 
 DLMM Pro's own delegate is not available through the API. A body with `delegate` fails with HTTP 400.
@@ -548,6 +556,18 @@ await hedge.execute(
     action: "dlmm-pro/open", vault, pool: pool.address, slippageBps: 100, amountX: "0", amountY: "25000000",
     ranges: [proRangeForPrices(pool, price * 0.9, price, 255), proRangeForPrices(pool, price, price * 1.1, 128)],
   },
+  signer,
+);
+```
+
+To open in a shape a manager published from the app, send its levels:
+
+```ts
+const ladder = (await hedge.listProStrategies(vault)).find((s) => s.mine && s.name === "Ladder");
+if (!ladder) throw new Error("shape not found");
+const { lower, upper } = proRangeForPrices(pool, price * 0.9, price * 1.1);
+await hedge.execute(
+  { action: "dlmm-pro/open", vault, pool: pool.address, slippageBps: 100, shape: ladder.levels, lower, upper, amountX: "1000000000", amountY: "25000000" },
   signer,
 );
 ```

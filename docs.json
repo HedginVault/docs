@@ -110,6 +110,7 @@
               "GET /dlmm/pools",
               "GET /dlmm/pools/{lbPair}",
               "GET /dlmm-pro/pools",
+              "GET /dlmm-pro/strategies",
               "GET /tokens/{mint}"
             ]
           },

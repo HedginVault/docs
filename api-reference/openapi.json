@@ -5824,7 +5824,7 @@
         ],
         "operationId": "build_dlmm_pro_open",
         "summary": "Open DLMM Pro position",
-        "description": "Requires key scope `dlmm-pro/open`.\n\nReturns an unsigned v0 transaction for the manager to sign. Do not send `payer`: the API sets it to the key's manager and rejects a body that contains it. Unknown fields are ignored. The key's manager must be the vault's current on-chain authority, and the vault must be in the key's allowlist when the key has one.\n\nOpens a DLMM Pro position with one slot per range and funds it by weight from up to `amountX` and `amountY`. Opens missing pair-token Jupiter strategies first. It is one transaction when it fits, else a batch (prepare, create, add liquidity); the last step carries `position`, `strategy`, and the amounts the deposit takes at the build price. A `delegate` field is refused with 400: DLMM Pro's own delegate is not available through this API.",
+        "description": "Requires key scope `dlmm-pro/open`.\n\nReturns an unsigned v0 transaction for the manager to sign. Do not send `payer`: the API sets it to the key's manager and rejects a body that contains it. Unknown fields are ignored. The key's manager must be the vault's current on-chain authority, and the vault must be in the key's allowlist when the key has one.\n\nOpens a DLMM Pro position with one slot per range and funds it by weight from up to `amountX` and `amountY`. Send `ranges`, or a `shape` over ticks `lower` to `upper`: the server then builds the ranges as the app's form does, clipped to the side the amounts fund (X alone above the price, Y alone below), at most 45, equal neighbours merged. Opens missing pair-token Jupiter strategies first. It is one transaction when it fits, else a batch (prepare, create, add liquidity); the last step carries `position`, `strategy`, and the amounts the deposit takes at the build price. A `delegate` field is refused with 400: DLMM Pro's own delegate is not available through this API.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5834,7 +5834,6 @@
                 "required": [
                   "vault",
                   "pool",
-                  "ranges",
                   "amountX",
                   "amountY",
                   "slippageBps"
@@ -5867,8 +5866,38 @@
                     "minimum": 0,
                     "maximum": 5000,
                     "description": "How far the price may move before the deposit fails rather than spending past the budget."
+                  },
+                  "shape": {
+                    "$ref": "#/components/schemas/ProShape",
+                    "description": "Instead of the explicit list: a shape the server spreads over lower..upper."
+                  },
+                  "lower": {
+                    "type": "integer",
+                    "minimum": -443636,
+                    "maximum": 443636,
+                    "description": "With shape: the lowest tick of the span. The server snaps it to the pool's tickSpacing."
+                  },
+                  "upper": {
+                    "type": "integer",
+                    "minimum": -443636,
+                    "maximum": 443636,
+                    "description": "With shape: the tick the span ends before, above lower."
                   }
-                }
+                },
+                "oneOf": [
+                  {
+                    "required": [
+                      "ranges"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "shape",
+                      "lower",
+                      "upper"
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -6548,7 +6577,7 @@
         ],
         "operationId": "build_dlmm_pro_limit_order_open",
         "summary": "Place DLMM Pro limit order",
-        "description": "Requires key scope `dlmm-pro/limit-order/open`.\n\nReturns an unsigned v0 transaction for the manager to sign. Do not send `payer`: the API sets it to the key's manager and rejects a body that contains it. Unknown fields are ignored. The key's manager must be the vault's current on-chain authority, and the vault must be in the key's allowlist when the key has one.\n\nPlaces a limit order. An `ask` sells token X on ticks above the pool's current tick; a `bid` sells token Y at or below it. Ticks are multiples of the pool's tickSpacing. Opens missing pair-token Jupiter strategies first, so it may be a batch; the last step carries `limitOrder` and `strategy`. A `delegate` field is refused with 400: DLMM Pro's own delegate is not available through this API.",
+        "description": "Requires key scope `dlmm-pro/limit-order/open`.\n\nReturns an unsigned v0 transaction for the manager to sign. Do not send `payer`: the API sets it to the key's manager and rejects a body that contains it. Unknown fields are ignored. The key's manager must be the vault's current on-chain authority, and the vault must be in the key's allowlist when the key has one.\n\nPlaces a limit order. An `ask` sells token X on ticks above the pool's current tick; a `bid` sells token Y at or below it. Ticks are multiples of the pool's tickSpacing. Opens missing pair-token Jupiter strategies first, so it may be a batch; the last step carries `limitOrder` and `strategy`. A `delegate` field is refused with 400: DLMM Pro's own delegate is not available through this API. Instead of `ticks`, send a `shape` over ticks `lower` to `upper` with a total `amount`: the server places one tick per column on the order's side, at most 25, and splits `amount` by level.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6558,8 +6587,7 @@
                 "required": [
                   "vault",
                   "pool",
-                  "side",
-                  "ticks"
+                  "side"
                 ],
                 "properties": {
                   "vault": {
@@ -6597,8 +6625,43 @@
                         }
                       }
                     }
+                  },
+                  "shape": {
+                    "$ref": "#/components/schemas/ProShape",
+                    "description": "Instead of the explicit list: a shape the server spreads over lower..upper."
+                  },
+                  "lower": {
+                    "type": "integer",
+                    "minimum": -443636,
+                    "maximum": 443636,
+                    "description": "With shape: the lowest tick of the span. The server snaps it to the pool's tickSpacing."
+                  },
+                  "upper": {
+                    "type": "integer",
+                    "minimum": -443636,
+                    "maximum": 443636,
+                    "description": "With shape: the tick the span ends before, above lower."
+                  },
+                  "amount": {
+                    "$ref": "#/components/schemas/BaseUnitAmount",
+                    "description": "With shape: the total in the sold token, above zero, split across the ticks by level."
                   }
-                }
+                },
+                "oneOf": [
+                  {
+                    "required": [
+                      "ticks"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "shape",
+                      "lower",
+                      "upper",
+                      "amount"
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -6941,6 +7004,83 @@
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/ProPool"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "x-hedge-sdk-latest": {
+                "$ref": "#/components/headers/XHedgeSdkLatest"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/dlmm-pro/strategies": {
+      "get": {
+        "tags": [
+          "Market reads"
+        ],
+        "operationId": "listDlmmProStrategies",
+        "summary": "List DLMM Pro shapes",
+        "description": "Requires key scope `read`.\n\nReturns the shared DLMM Pro shape library, newest first, up to 200 shapes. Managers publish shapes from the app's strategy editor. Pass an entry's `levels` as the `shape` of `dlmm-pro/open` or `dlmm-pro/limit-order/open`. Returns 503 when the server has no library configured.",
+        "parameters": [
+          {
+            "name": "vault",
+            "in": "query",
+            "required": true,
+            "description": "A vault this key may access. The server checks the allowlist and current on-chain authority before it reads.",
+            "schema": {
+              "$ref": "#/components/schemas/PublicKey"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The vault address and the shapes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vault",
+                    "data"
+                  ],
+                  "properties": {
+                    "vault": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProStrategy"
                       }
                     }
                   }
@@ -9505,6 +9645,70 @@
                 }
               }
             }
+          }
+        }
+      },
+      "ProShape": {
+        "description": "A liquidity shape the server spreads over ticks [lower, upper) exactly as the app's form does: a preset's name, or 32 levels from 0 to 8 (16 columns below the price, then 16 above; 0 is a gap), such as a GET /dlmm-pro/strategies entry's levels.",
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "spot",
+              "curve",
+              "bidask",
+              "wave"
+            ]
+          },
+          {
+            "type": "array",
+            "minItems": 32,
+            "maxItems": 32,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "description": "At least one level above 0."
+          }
+        ]
+      },
+      "ProStrategy": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "levels",
+          "mine",
+          "createdAt"
+        ],
+        "description": "A shape in the shared DLMM Pro library, published by a manager from the app's strategy editor.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "levels": {
+            "type": "array",
+            "minItems": 32,
+            "maxItems": 32,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "description": "Send these as `shape`. Republishing a shape keeps its id and replaces its levels, so send the levels, not the id."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The key's manager wallet published it."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

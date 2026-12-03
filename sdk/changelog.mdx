@@ -6,7 +6,9 @@ description: "Release notes for @hedginxyz/sdk."
 <Update label="0.9.0" description="December 3, 2026">
   - Adds Meteora DLMM Pro: the `dlmm-pro/open`, `dlmm-pro/add`, `dlmm-pro/remove`, `dlmm-pro/claim-fee`, `dlmm-pro/claim-reward`, `dlmm-pro/close`, `dlmm-pro/limit-order/open`, and `dlmm-pro/limit-order/cancel` actions. A confirmed limit order reports its address as `created.limitOrder`.
   - Adds `listProPools(vault)` and `getDlmmPro(vault)` reads, and the `proPrice`, `proTickPrice`, `proTickForPrice`, and `proRangeForPrices` helpers.
-  - `hedge-check-api` checks both new reads. Needs a Hedgin API that serves the DLMM Pro routes, and a key with the new action scopes.
+  - Opens Pro positions and limit orders from a shape: `shape` (`"spot"`, `"curve"`, `"bidask"`, `"wave"`, or 32 saved levels) over ticks `lower` to `upper`, instead of `ranges` or `ticks`. The server spreads it exactly as the app's form does.
+  - Adds `listProStrategies(vault)`, the shared shape library managers publish from the app. Pass an entry's `levels` as the `shape`.
+  - `hedge-check-api` checks the three new reads. Needs a Hedgin API that serves the DLMM Pro routes, and a key with the new action scopes.
 </Update>
 
 <Update label="0.5.0" description="November 7, 2026">
