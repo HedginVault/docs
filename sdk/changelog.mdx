@@ -3,6 +3,12 @@ title: "Changelog"
 description: "Release notes for @hedginxyz/sdk."
 ---
 
+<Update label="0.9.0" description="December 3, 2026">
+  - Adds Meteora DLMM Pro: the `dlmm-pro/open`, `dlmm-pro/add`, `dlmm-pro/remove`, `dlmm-pro/claim-fee`, `dlmm-pro/claim-reward`, `dlmm-pro/close`, `dlmm-pro/limit-order/open`, and `dlmm-pro/limit-order/cancel` actions. A confirmed limit order reports its address as `created.limitOrder`.
+  - Adds `listProPools(vault)` and `getDlmmPro(vault)` reads, and the `proPrice`, `proTickPrice`, `proTickForPrice`, and `proRangeForPrices` helpers.
+  - `hedge-check-api` checks both new reads. Needs a Hedgin API that serves the DLMM Pro routes, and a key with the new action scopes.
+</Update>
+
 <Update label="0.5.0" description="November 7, 2026">
   - Sends `User-Agent: hedginxyz-sdk/<version>` on every Manager API request, so Hedgin can see which SDK version each key runs.
   - Prints one `console.warn` per client when the API's `x-hedge-sdk-latest` response header names a newer release, with the upgrade command. Nothing updates on its own.

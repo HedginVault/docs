@@ -99,7 +99,8 @@
               "GET /vaults/{vault}/nav",
               "GET /vaults/{vault}/requests",
               "GET /vaults/{vault}/strategy-history",
-              "GET /vaults/{vault}/phoenix"
+              "GET /vaults/{vault}/phoenix",
+              "GET /vaults/{vault}/dlmm-pro"
             ]
           },
           {
@@ -108,6 +109,7 @@
               "GET /jupiter/quote",
               "GET /dlmm/pools",
               "GET /dlmm/pools/{lbPair}",
+              "GET /dlmm-pro/pools",
               "GET /tokens/{mint}"
             ]
           },
@@ -135,6 +137,19 @@
               "POST /transactions/dlmm/close",
               "POST /transactions/dlmm/limit-order/place",
               "POST /transactions/dlmm/limit-order/cancel"
+            ]
+          },
+          {
+            "group": "Meteora DLMM Pro transactions",
+            "pages": [
+              "POST /transactions/dlmm-pro/open",
+              "POST /transactions/dlmm-pro/add",
+              "POST /transactions/dlmm-pro/remove",
+              "POST /transactions/dlmm-pro/claim-fee",
+              "POST /transactions/dlmm-pro/claim-reward",
+              "POST /transactions/dlmm-pro/close",
+              "POST /transactions/dlmm-pro/limit-order/open",
+              "POST /transactions/dlmm-pro/limit-order/cancel"
             ]
           },
           {

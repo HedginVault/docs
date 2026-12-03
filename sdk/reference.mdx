@@ -66,7 +66,8 @@ type Outcome =
 interface Created {
   vault?: string; // from vault/initialize
   child?: string; // from escrow/create
-  position?: string; // from dlmm/initialize or dlmm/open
+  position?: string; // from dlmm/initialize, dlmm/open or dlmm-pro/open
+  limitOrder?: string; // from dlmm-pro/limit-order/open
 }
 ```
 
@@ -204,6 +205,14 @@ getPhoenix(vault: string): Promise<PhoenixManager>
 
 Phoenix setup and trading state, from `GET /vaults/{vault}/phoenix`. `status` is `none` (no strategy), `registered` (strategy exists, trader not onboarded), or `ready`. `usdcVault` is `false` when the deposit mint is not USDC. `openOrders`, `withdrawable`, and `account` are `null` when Phoenix's API is down, and `account` is also `null` before onboarding.
 
+### `getDlmmPro`
+
+```ts
+getDlmmPro(vault: string): Promise<DlmmPro>
+```
+
+The vault's DLMM Pro positions and limit orders, from `GET /vaults/{vault}/dlmm-pro`. Each position lists its `ranges` (`lowerTick`, `upperTick`, amounts, fees, `liquidity`, `lockedLiquidity`), their sums, `locked`, and a display-only `pnl` that is `null` until every cash flow is indexed. Each limit order lists its `side` and `ticks` with `status`, `deposit`, `unfilled`, `proceeds`, and fees. `unreadable` lists strategy records whose Pro account could not be read. `getStrategies` does not list DLMM Pro strategies.
+
 ## Market reads
 
 These reads take `vault` too, because the API scopes every request to a vault the key manages.
@@ -247,6 +256,14 @@ getPool(vault: string, lbPair: string): Promise<PoolInfo>
 ```
 
 One pool, from `GET /dlmm/pools/{lbPair}`: `tokenX`, `tokenY`, `binStep`, `activeBinId`, and `activePrice` (token Y per token X, as a string). Use it to choose a DLMM range.
+
+### `listProPools`
+
+```ts
+listProPools(vault: string): Promise<ProPool[]>
+```
+
+Every DLMM Pro pool, from `GET /dlmm-pro/pools`: `tokenX`, `tokenY`, `tickSpacing`, `tickCurrentId`, `sqrtPrice`, reserves, display-only `tvlUsd`, `baseFeePct` and `currentFeePct`, and the `swapsDisabled`, `depositsDisabled`, `gated` and `liquidityMining` flags. Use it with the DLMM Pro helpers to choose ticks.
 
 ## Execution
 
@@ -313,6 +330,21 @@ The low-level calls `execute` is made of. `build` does not inspect or sign. Pref
 | `strategy/close` | `vault, strategy` | Closes an empty strategy. |
 
 `shape` is `"spot"`, `"curve"`, or `"bidAsk"`. `maxActiveBinSlippage` is how many bins the active price may move between build and landing before the transaction fails. `amountX` and `amountY` are base units of the pool's token X and token Y.
+
+### Meteora DLMM Pro
+
+| Action | Fields | Notes |
+| --- | --- | --- |
+| `dlmm-pro/open` | `vault, pool, ranges, amountX, amountY, slippageBps` | `ranges` is 1 to 45 `ProRange` (`{ lower, upper, weight }`): ticks `[lower, upper)` on the pool's `tickSpacing`, weight 1 to 255. The deposit splits across ranges by weight, from up to `amountX` and `amountY`. `slippageBps` is 0 to 5000. Opens missing pair-token Jupiter strategies first, so the build may hold several transactions. Returns `created.position`. |
+| `dlmm-pro/add` | `vault, position, amountX, amountY, slippageBps` | Adds to every slot in the shape the position already holds. |
+| `dlmm-pro/remove` | `vault, position, bps` | Withdraws `bps` (1 to 10000) of each slot's unlocked liquidity. The position stays open. |
+| `dlmm-pro/claim-fee` | `vault, position` | Claims the position's fees. |
+| `dlmm-pro/claim-reward` | `vault, position` | Claims liquidity-mining rewards. HTTP 400 on a pool without rewards. |
+| `dlmm-pro/close` | `vault, position` | Withdraws everything, claims, and closes the position and its strategy. Fails while liquidity is locked. |
+| `dlmm-pro/limit-order/open` | `vault, pool, side, ticks` | `side` is `"ask"` (sells X above `tickCurrentId`) or `"bid"` (sells Y at or below it). `ticks` is 1 to 25 `{ tick, amount }` in strictly increasing order, on the pool's `tickSpacing`, each amount above zero in the sold token. Returns `created.limitOrder`. |
+| `dlmm-pro/limit-order/cancel` | `vault, limitOrder`, optional `ticks` | Cancels the listed ticks, or every open tick. Pays unfilled amounts, proceeds, and fees back to the vault. Closes the order and its strategy once no tick is open. |
+
+DLMM Pro's own delegate is not available through the API. A body with `delegate` fails with HTTP 400.
 
 ### Phoenix perpetuals
 
@@ -495,6 +527,30 @@ function flipRange(selection: InclusiveBinRange, activeBinId: number, side: Flip
 ```
 
 The part of an inclusive selection that holds only one side's token: bins strictly above the active bin for X, strictly below it for Y. Returns `null` when no bin qualifies.
+
+## DLMM Pro helpers
+
+Pure functions. A `pool` argument needs `tokenX`, `tokenY`, `tickSpacing`, and `sqrtPrice`, so a `ProPool` from `listProPools` fits. Tick `t` is a raw price of 1.0001^t. Prices here are token Y per token X, adjusted for decimals.
+
+| Function | Returns |
+| --- | --- |
+| `proPrice(pool)` | The pool's current price. |
+| `proTickPrice(pool, tick)` | The price at one tick. |
+| `proTickForPrice(pool, price, round?)` | The tick on the pool's spacing at or below (`"floor"`, the default) or at or above (`"ceil"`) a price. |
+| `proRangeForPrices(pool, minPrice, maxPrice, weight?)` | The smallest `{ lower, upper, weight }` on the spacing that covers the prices. `weight` defaults to 255. Throws when `minPrice` is not below `maxPrice`. |
+
+```ts
+const pool = (await hedge.listProPools(vault)).find((p) => p.address === poolAddress);
+if (!pool) throw new Error("pool not found");
+const price = proPrice(pool);
+await hedge.execute(
+  {
+    action: "dlmm-pro/open", vault, pool: pool.address, slippageBps: 100, amountX: "0", amountY: "25000000",
+    ranges: [proRangeForPrices(pool, price * 0.9, price, 255), proRangeForPrices(pool, price, price * 1.1, 128)],
+  },
+  signer,
+);
+```
 
 ## Unit helpers
 

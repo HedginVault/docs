@@ -30,6 +30,10 @@
       "name": "Meteora DLMM transactions"
     },
     {
+      "name": "Meteora DLMM Pro transactions",
+      "description": "Weighted-range positions and tick-level limit orders on Meteora DLMM Pro."
+    },
+    {
       "name": "Phoenix transactions"
     },
     {
@@ -5812,6 +5816,1169 @@
           }
         }
       }
+    },
+    "/transactions/dlmm-pro/open": {
+      "post": {
+        "tags": [
+          "Meteora DLMM Pro transactions"
+        ],
+        "operationId": "build_dlmm_pro_open",
+        "summary": "Open DLMM Pro position",
+        "description": "Requires key scope `dlmm-pro/open`.\n\nReturns an unsigned v0 transaction for the manager to sign. Do not send `payer`: the API sets it to the key's manager and rejects a body that contains it. Unknown fields are ignored. The key's manager must be the vault's current on-chain authority, and the vault must be in the key's allowlist when the key has one.\n\nOpens a DLMM Pro position with one slot per range and funds it by weight from up to `amountX` and `amountY`. Opens missing pair-token Jupiter strategies first. It is one transaction when it fits, else a batch (prepare, create, add liquidity); the last step carries `position`, `strategy`, and the amounts the deposit takes at the build price. A `delegate` field is refused with 400: DLMM Pro's own delegate is not available through this API.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "vault",
+                  "pool",
+                  "ranges",
+                  "amountX",
+                  "amountY",
+                  "slippageBps"
+                ],
+                "properties": {
+                  "vault": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "Vault the transaction acts on."
+                  },
+                  "pool": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "DLMM Pro pool, from GET /dlmm-pro/pools."
+                  },
+                  "ranges": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 45,
+                    "items": {
+                      "$ref": "#/components/schemas/ProRange"
+                    }
+                  },
+                  "amountX": {
+                    "$ref": "#/components/schemas/BaseUnitAmount"
+                  },
+                  "amountY": {
+                    "$ref": "#/components/schemas/BaseUnitAmount"
+                  },
+                  "slippageBps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5000,
+                    "description": "How far the price may move before the deposit fails rather than spending past the budget."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Build result. One step, or a batch the SDK sends in order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vault",
+                    "result"
+                  ],
+                  "properties": {
+                    "vault": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "result": {
+                      "oneOf": [
+                        {
+                          "title": "Single step",
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/BuiltStep"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "position": {
+                                  "$ref": "#/components/schemas/PublicKey"
+                                },
+                                "strategy": {
+                                  "$ref": "#/components/schemas/PublicKey"
+                                },
+                                "expectedAmountX": {
+                                  "$ref": "#/components/schemas/BaseUnitAmount"
+                                },
+                                "expectedAmountY": {
+                                  "$ref": "#/components/schemas/BaseUnitAmount"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "title": "Batch",
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "allOf": [
+                              {
+                                "$ref": "#/components/schemas/BuiltStep"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "position": {
+                                    "$ref": "#/components/schemas/PublicKey"
+                                  },
+                                  "strategy": {
+                                    "$ref": "#/components/schemas/PublicKey"
+                                  },
+                                  "expectedAmountX": {
+                                    "$ref": "#/components/schemas/BaseUnitAmount"
+                                  },
+                                  "expectedAmountY": {
+                                    "$ref": "#/components/schemas/BaseUnitAmount"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "x-hedge-sdk-latest": {
+                "$ref": "#/components/headers/XHedgeSdkLatest"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/transactions/dlmm-pro/add": {
+      "post": {
+        "tags": [
+          "Meteora DLMM Pro transactions"
+        ],
+        "operationId": "build_dlmm_pro_add",
+        "summary": "Add DLMM Pro liquidity",
+        "description": "Requires key scope `dlmm-pro/add`.\n\nReturns an unsigned v0 transaction for the manager to sign. Do not send `payer`: the API sets it to the key's manager and rejects a body that contains it. Unknown fields are ignored. The key's manager must be the vault's current on-chain authority, and the vault must be in the key's allowlist when the key has one.\n\nAdds liquidity to every slot of a vault position, in the shape it already holds. At least one amount must be above zero.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "vault",
+                  "position",
+                  "amountX",
+                  "amountY",
+                  "slippageBps"
+                ],
+                "properties": {
+                  "vault": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "Vault the transaction acts on."
+                  },
+                  "position": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "DLMM Pro position account."
+                  },
+                  "amountX": {
+                    "$ref": "#/components/schemas/BaseUnitAmount"
+                  },
+                  "amountY": {
+                    "$ref": "#/components/schemas/BaseUnitAmount"
+                  },
+                  "slippageBps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5000,
+                    "description": "How far the price may move before the deposit fails rather than spending past the budget."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Build result. One step.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vault",
+                    "result"
+                  ],
+                  "properties": {
+                    "vault": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "result": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/BuiltStep"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "expectedAmountX": {
+                              "$ref": "#/components/schemas/BaseUnitAmount"
+                            },
+                            "expectedAmountY": {
+                              "$ref": "#/components/schemas/BaseUnitAmount"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "x-hedge-sdk-latest": {
+                "$ref": "#/components/headers/XHedgeSdkLatest"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/transactions/dlmm-pro/remove": {
+      "post": {
+        "tags": [
+          "Meteora DLMM Pro transactions"
+        ],
+        "operationId": "build_dlmm_pro_remove",
+        "summary": "Remove DLMM Pro liquidity",
+        "description": "Requires key scope `dlmm-pro/remove`.\n\nReturns an unsigned v0 transaction for the manager to sign. Do not send `payer`: the API sets it to the key's manager and rejects a body that contains it. Unknown fields are ignored. The key's manager must be the vault's current on-chain authority, and the vault must be in the key's allowlist when the key has one.\n\nWithdraws `bps` of each slot's unlocked liquidity to the vault. The position stays open.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "vault",
+                  "position",
+                  "bps"
+                ],
+                "properties": {
+                  "vault": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "Vault the transaction acts on."
+                  },
+                  "position": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "DLMM Pro position account."
+                  },
+                  "bps": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Build result. One step.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vault",
+                    "result"
+                  ],
+                  "properties": {
+                    "vault": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "result": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/BuiltStep"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "x-hedge-sdk-latest": {
+                "$ref": "#/components/headers/XHedgeSdkLatest"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/transactions/dlmm-pro/claim-fee": {
+      "post": {
+        "tags": [
+          "Meteora DLMM Pro transactions"
+        ],
+        "operationId": "build_dlmm_pro_claim_fee",
+        "summary": "Claim DLMM Pro fees",
+        "description": "Requires key scope `dlmm-pro/claim-fee`.\n\nReturns an unsigned v0 transaction for the manager to sign. Do not send `payer`: the API sets it to the key's manager and rejects a body that contains it. Unknown fields are ignored. The key's manager must be the vault's current on-chain authority, and the vault must be in the key's allowlist when the key has one.\n\nClaims the position's trading fees to the vault.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "vault",
+                  "position"
+                ],
+                "properties": {
+                  "vault": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "Vault the transaction acts on."
+                  },
+                  "position": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "DLMM Pro position account."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Build result. One step.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vault",
+                    "result"
+                  ],
+                  "properties": {
+                    "vault": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "result": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/BuiltStep"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "x-hedge-sdk-latest": {
+                "$ref": "#/components/headers/XHedgeSdkLatest"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/transactions/dlmm-pro/claim-reward": {
+      "post": {
+        "tags": [
+          "Meteora DLMM Pro transactions"
+        ],
+        "operationId": "build_dlmm_pro_claim_reward",
+        "summary": "Claim DLMM Pro rewards",
+        "description": "Requires key scope `dlmm-pro/claim-reward`.\n\nReturns an unsigned v0 transaction for the manager to sign. Do not send `payer`: the API sets it to the key's manager and rejects a body that contains it. Unknown fields are ignored. The key's manager must be the vault's current on-chain authority, and the vault must be in the key's allowlist when the key has one.\n\nClaims liquidity-mining rewards to the vault. Returns 400 when the pool pays no rewards.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "vault",
+                  "position"
+                ],
+                "properties": {
+                  "vault": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "Vault the transaction acts on."
+                  },
+                  "position": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "DLMM Pro position account."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Build result. One step.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vault",
+                    "result"
+                  ],
+                  "properties": {
+                    "vault": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "result": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/BuiltStep"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "x-hedge-sdk-latest": {
+                "$ref": "#/components/headers/XHedgeSdkLatest"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/transactions/dlmm-pro/close": {
+      "post": {
+        "tags": [
+          "Meteora DLMM Pro transactions"
+        ],
+        "operationId": "build_dlmm_pro_close",
+        "summary": "Close DLMM Pro position",
+        "description": "Requires key scope `dlmm-pro/close`.\n\nReturns an unsigned v0 transaction for the manager to sign. Do not send `payer`: the API sets it to the key's manager and rejects a body that contains it. Unknown fields are ignored. The key's manager must be the vault's current on-chain authority, and the vault must be in the key's allowlist when the key has one.\n\nWithdraws all liquidity, claims fees and rewards, and closes the position and its strategy. A position with liquidity builds as a batch: withdraw, then claim and close. Fails while any liquidity is locked.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "vault",
+                  "position"
+                ],
+                "properties": {
+                  "vault": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "Vault the transaction acts on."
+                  },
+                  "position": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "DLMM Pro position account."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Build result. One step, or a batch the SDK sends in order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vault",
+                    "result"
+                  ],
+                  "properties": {
+                    "vault": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "result": {
+                      "oneOf": [
+                        {
+                          "title": "Single step",
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/BuiltStep"
+                            }
+                          ]
+                        },
+                        {
+                          "title": "Batch",
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "allOf": [
+                              {
+                                "$ref": "#/components/schemas/BuiltStep"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "x-hedge-sdk-latest": {
+                "$ref": "#/components/headers/XHedgeSdkLatest"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/transactions/dlmm-pro/limit-order/open": {
+      "post": {
+        "tags": [
+          "Meteora DLMM Pro transactions"
+        ],
+        "operationId": "build_dlmm_pro_limit_order_open",
+        "summary": "Place DLMM Pro limit order",
+        "description": "Requires key scope `dlmm-pro/limit-order/open`.\n\nReturns an unsigned v0 transaction for the manager to sign. Do not send `payer`: the API sets it to the key's manager and rejects a body that contains it. Unknown fields are ignored. The key's manager must be the vault's current on-chain authority, and the vault must be in the key's allowlist when the key has one.\n\nPlaces a limit order. An `ask` sells token X on ticks above the pool's current tick; a `bid` sells token Y at or below it. Ticks are multiples of the pool's tickSpacing. Opens missing pair-token Jupiter strategies first, so it may be a batch; the last step carries `limitOrder` and `strategy`. A `delegate` field is refused with 400: DLMM Pro's own delegate is not available through this API.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "vault",
+                  "pool",
+                  "side",
+                  "ticks"
+                ],
+                "properties": {
+                  "vault": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "Vault the transaction acts on."
+                  },
+                  "pool": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "DLMM Pro pool, from GET /dlmm-pro/pools."
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": [
+                      "ask",
+                      "bid"
+                    ]
+                  },
+                  "ticks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 25,
+                    "description": "Strictly increasing ticks. Amounts above zero, in the sold token.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "tick",
+                        "amount"
+                      ],
+                      "properties": {
+                        "tick": {
+                          "type": "integer"
+                        },
+                        "amount": {
+                          "$ref": "#/components/schemas/BaseUnitAmount"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Build result. One step, or a batch the SDK sends in order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vault",
+                    "result"
+                  ],
+                  "properties": {
+                    "vault": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "result": {
+                      "oneOf": [
+                        {
+                          "title": "Single step",
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/BuiltStep"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "limitOrder": {
+                                  "$ref": "#/components/schemas/PublicKey"
+                                },
+                                "strategy": {
+                                  "$ref": "#/components/schemas/PublicKey"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "title": "Batch",
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "allOf": [
+                              {
+                                "$ref": "#/components/schemas/BuiltStep"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "limitOrder": {
+                                    "$ref": "#/components/schemas/PublicKey"
+                                  },
+                                  "strategy": {
+                                    "$ref": "#/components/schemas/PublicKey"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "x-hedge-sdk-latest": {
+                "$ref": "#/components/headers/XHedgeSdkLatest"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/transactions/dlmm-pro/limit-order/cancel": {
+      "post": {
+        "tags": [
+          "Meteora DLMM Pro transactions"
+        ],
+        "operationId": "build_dlmm_pro_limit_order_cancel",
+        "summary": "Cancel DLMM Pro limit order",
+        "description": "Requires key scope `dlmm-pro/limit-order/cancel`.\n\nReturns an unsigned v0 transaction for the manager to sign. Do not send `payer`: the API sets it to the key's manager and rejects a body that contains it. Unknown fields are ignored. The key's manager must be the vault's current on-chain authority, and the vault must be in the key's allowlist when the key has one.\n\nCancels the listed ticks, or every open tick. Unfilled amounts, fill proceeds, and maker fees return to the vault. When no tick stays open, the same transaction closes the order and its strategy. Returns 400 when a listed tick holds no open order.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "vault",
+                  "limitOrder"
+                ],
+                "properties": {
+                  "vault": {
+                    "$ref": "#/components/schemas/PublicKey",
+                    "description": "Vault the transaction acts on."
+                  },
+                  "limitOrder": {
+                    "$ref": "#/components/schemas/PublicKey"
+                  },
+                  "ticks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 25,
+                    "items": {
+                      "type": "integer"
+                    },
+                    "description": "Ticks to cancel. Omit to cancel every open tick."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Build result. One step.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vault",
+                    "result"
+                  ],
+                  "properties": {
+                    "vault": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "result": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/BuiltStep"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "cancelledTicks": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer"
+                              }
+                            },
+                            "closesStrategy": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "x-hedge-sdk-latest": {
+                "$ref": "#/components/headers/XHedgeSdkLatest"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/vaults/{vault}/dlmm-pro": {
+      "get": {
+        "tags": [
+          "Vault reads"
+        ],
+        "operationId": "getVaultDlmmPro",
+        "summary": "Get DLMM Pro positions",
+        "description": "Requires key scope `read`.\n\nReturns the vault's DLMM Pro positions with per-range amounts, fees and locked liquidity, and its limit orders with per-tick status, unfilled amount and proceeds. The data can be up to 5 seconds old.",
+        "parameters": [
+          {
+            "name": "vault",
+            "in": "path",
+            "required": true,
+            "description": "Vault public key. Must be in the key's allowlist when the key has one, and the key's manager must be the vault's current on-chain authority.",
+            "schema": {
+              "$ref": "#/components/schemas/PublicKey"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The vault address and its data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vault",
+                    "data"
+                  ],
+                  "properties": {
+                    "vault": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DlmmProView"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "x-hedge-sdk-latest": {
+                "$ref": "#/components/headers/XHedgeSdkLatest"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/dlmm-pro/pools": {
+      "get": {
+        "tags": [
+          "Market reads"
+        ],
+        "operationId": "listDlmmProPools",
+        "summary": "List DLMM Pro pools",
+        "description": "Requires key scope `read`.\n\nReturns every DLMM Pro pool with its tick grid, reserves, TVL, fees and state, for choosing a `dlmm-pro/open` pool and ticks. The list can be up to 30 seconds old.",
+        "parameters": [
+          {
+            "name": "vault",
+            "in": "query",
+            "required": true,
+            "description": "A vault this key may access. The server checks the allowlist and current on-chain authority before it reads.",
+            "schema": {
+              "$ref": "#/components/schemas/PublicKey"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The vault address and one page of pools.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vault",
+                    "data"
+                  ],
+                  "properties": {
+                    "vault": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProPool"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "x-hedge-sdk-latest": {
+                "$ref": "#/components/headers/XHedgeSdkLatest"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7917,6 +9084,427 @@
           "minOutAmount": {
             "$ref": "#/components/schemas/BaseUnitAmount",
             "description": "Least output for `inAmount`, output-mint base units."
+          }
+        }
+      },
+      "ProRange": {
+        "type": "object",
+        "required": [
+          "lower",
+          "upper",
+          "weight"
+        ],
+        "description": "One slot of a DLMM Pro position: liquidity on ticks [lower, upper). Tick t has a raw price of 1.0001^t (token Y base units per token X base unit).",
+        "properties": {
+          "lower": {
+            "type": "integer",
+            "minimum": -443636,
+            "maximum": 443636,
+            "description": "Multiple of the pool's tickSpacing, below upper."
+          },
+          "upper": {
+            "type": "integer",
+            "minimum": -443636,
+            "maximum": 443636,
+            "description": "Exclusive. Multiple of the pool's tickSpacing."
+          },
+          "weight": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 255,
+            "description": "The deposit splits across ranges by weight."
+          }
+        }
+      },
+      "ProPool": {
+        "type": "object",
+        "description": "A DLMM Pro pool with its liquidity, fees and state. Fee percents are of the swap amount.",
+        "required": [
+          "address",
+          "tokenX",
+          "tokenY",
+          "tickSpacing",
+          "tickCurrentId",
+          "sqrtPrice",
+          "reserveX",
+          "reserveY",
+          "tvlUsd",
+          "baseFeePct",
+          "currentFeePct",
+          "feeToken",
+          "poolType",
+          "swapsDisabled",
+          "depositsDisabled",
+          "gated",
+          "liquidityMining"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/PublicKey"
+          },
+          "tokenX": {
+            "$ref": "#/components/schemas/TokenInfo"
+          },
+          "tokenY": {
+            "$ref": "#/components/schemas/TokenInfo"
+          },
+          "tickSpacing": {
+            "type": "integer",
+            "description": "Range edges and order ticks are multiples of this."
+          },
+          "tickCurrentId": {
+            "type": "integer",
+            "description": "The tick holding the current price."
+          },
+          "sqrtPrice": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "u128 Q64.64 square root of the raw price."
+          },
+          "reserveX": {
+            "$ref": "#/components/schemas/BaseUnitAmount"
+          },
+          "reserveY": {
+            "$ref": "#/components/schemas/BaseUnitAmount"
+          },
+          "tvlUsd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "baseFeePct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "currentFeePct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "feeToken": {
+            "type": "string",
+            "description": "`output` or `tokenY`."
+          },
+          "poolType": {
+            "type": "string",
+            "description": "`static`, `dynamic`, `launch`, or `unknown`."
+          },
+          "swapsDisabled": {
+            "type": "boolean"
+          },
+          "depositsDisabled": {
+            "type": "boolean"
+          },
+          "gated": {
+            "type": "boolean"
+          },
+          "liquidityMining": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DlmmProView": {
+        "type": "object",
+        "required": [
+          "positions",
+          "limitOrders",
+          "unreadable"
+        ],
+        "description": "A vault's DLMM Pro positions and limit orders, valued from account bytes. Amounts are base units.",
+        "properties": {
+          "positions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "strategy": {
+                  "$ref": "#/components/schemas/PublicKey"
+                },
+                "strategyId": {
+                  "type": "integer"
+                },
+                "address": {
+                  "$ref": "#/components/schemas/PublicKey",
+                  "description": "DLMM Pro position or limit order account."
+                },
+                "pool": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "tokenX": {
+                      "$ref": "#/components/schemas/TokenInfo"
+                    },
+                    "tokenY": {
+                      "$ref": "#/components/schemas/TokenInfo"
+                    },
+                    "tickSpacing": {
+                      "type": "integer",
+                      "description": "Range edges and order ticks are multiples of this."
+                    },
+                    "tickCurrentId": {
+                      "type": "integer",
+                      "description": "The tick holding the current price."
+                    },
+                    "sqrtPrice": {
+                      "type": "string",
+                      "pattern": "^\\d+$",
+                      "description": "u128 Q64.64 square root of the raw price."
+                    },
+                    "rewards": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "index": {
+                            "type": "integer"
+                          },
+                          "mint": {
+                            "$ref": "#/components/schemas/PublicKey"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "createdTs": {
+                  "type": "integer"
+                },
+                "lastActionTs": {
+                  "type": "integer"
+                },
+                "amountX": {
+                  "$ref": "#/components/schemas/BaseUnitAmount"
+                },
+                "amountY": {
+                  "$ref": "#/components/schemas/BaseUnitAmount"
+                },
+                "feeX": {
+                  "$ref": "#/components/schemas/BaseUnitAmount"
+                },
+                "feeY": {
+                  "$ref": "#/components/schemas/BaseUnitAmount"
+                },
+                "ranges": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "lowerTick": {
+                        "type": "integer"
+                      },
+                      "upperTick": {
+                        "type": "integer"
+                      },
+                      "amountX": {
+                        "$ref": "#/components/schemas/BaseUnitAmount"
+                      },
+                      "amountY": {
+                        "$ref": "#/components/schemas/BaseUnitAmount"
+                      },
+                      "feeX": {
+                        "$ref": "#/components/schemas/BaseUnitAmount"
+                      },
+                      "feeY": {
+                        "$ref": "#/components/schemas/BaseUnitAmount"
+                      },
+                      "liquidity": {
+                        "type": "string"
+                      },
+                      "lockedLiquidity": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "locked": {
+                  "type": "boolean",
+                  "description": "Some range holds locked liquidity, so the position cannot be closed."
+                },
+                "pnl": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "Display only; null until every cash flow is indexed.",
+                  "properties": {
+                    "usd": {
+                      "type": "number"
+                    },
+                    "pct": {
+                      "type": "number"
+                    },
+                    "sol": {
+                      "type": "number"
+                    },
+                    "solPct": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "limitOrders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "strategy": {
+                  "$ref": "#/components/schemas/PublicKey"
+                },
+                "strategyId": {
+                  "type": "integer"
+                },
+                "address": {
+                  "$ref": "#/components/schemas/PublicKey",
+                  "description": "DLMM Pro position or limit order account."
+                },
+                "pool": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "$ref": "#/components/schemas/PublicKey"
+                    },
+                    "tokenX": {
+                      "$ref": "#/components/schemas/TokenInfo"
+                    },
+                    "tokenY": {
+                      "$ref": "#/components/schemas/TokenInfo"
+                    },
+                    "tickSpacing": {
+                      "type": "integer",
+                      "description": "Range edges and order ticks are multiples of this."
+                    },
+                    "tickCurrentId": {
+                      "type": "integer",
+                      "description": "The tick holding the current price."
+                    },
+                    "sqrtPrice": {
+                      "type": "string",
+                      "pattern": "^\\d+$",
+                      "description": "u128 Q64.64 square root of the raw price."
+                    },
+                    "rewards": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "index": {
+                            "type": "integer"
+                          },
+                          "mint": {
+                            "$ref": "#/components/schemas/PublicKey"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "createdTs": {
+                  "type": "integer"
+                },
+                "lastActionTs": {
+                  "type": "integer"
+                },
+                "amountX": {
+                  "$ref": "#/components/schemas/BaseUnitAmount"
+                },
+                "amountY": {
+                  "$ref": "#/components/schemas/BaseUnitAmount"
+                },
+                "feeX": {
+                  "$ref": "#/components/schemas/BaseUnitAmount"
+                },
+                "feeY": {
+                  "$ref": "#/components/schemas/BaseUnitAmount"
+                },
+                "side": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "ask",
+                    "bid",
+                    null
+                  ]
+                },
+                "ticks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tickId": {
+                        "type": "integer"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "open",
+                          "partial",
+                          "filled",
+                          "cancelled"
+                        ]
+                      },
+                      "deposit": {
+                        "$ref": "#/components/schemas/BaseUnitAmount"
+                      },
+                      "unfilled": {
+                        "$ref": "#/components/schemas/BaseUnitAmount"
+                      },
+                      "proceeds": {
+                        "$ref": "#/components/schemas/BaseUnitAmount"
+                      },
+                      "feeX": {
+                        "$ref": "#/components/schemas/BaseUnitAmount"
+                      },
+                      "feeY": {
+                        "$ref": "#/components/schemas/BaseUnitAmount"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "unreadable": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "strategy": {
+                  "$ref": "#/components/schemas/PublicKey"
+                },
+                "strategyId": {
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "position",
+                    "limit_order"
+                  ]
+                },
+                "address": {
+                  "$ref": "#/components/schemas/PublicKey"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "createdTs": {
+                  "type": "integer"
+                },
+                "lastActionTs": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         }
       }
